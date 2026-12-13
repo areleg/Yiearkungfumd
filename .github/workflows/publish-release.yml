@@ -1,0 +1,40 @@
+name: Publish production ROM
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify ROM package
+        shell: python
+        run: |
+          import hashlib, zipfile
+          from pathlib import Path
+          package = Path('releases/YieAr_KungFu_MD_v1.0.zip')
+          assert hashlib.sha256(package.read_bytes()).hexdigest() == '0ed9aee124fab18b8c426092764be99cecace473a9b7aa6a2c82276422648430'
+          with zipfile.ZipFile(package) as archive:
+              assert archive.testzip() is None
+              assert archive.namelist() == ['YieAr_KungFu_MD_v1.0.bin']
+              rom = archive.read('YieAr_KungFu_MD_v1.0.bin')
+          assert len(rom) == 3145728
+          assert hashlib.sha256(rom).hexdigest() == 'ccbbc1cbbfb09096045c098bcb85459ade8ad0d0ea85c0d04369c6888d5aeb67'
+      - name: Create draft, upload ZIP and publish v1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create v1.0 --target "$GITHUB_SHA" --title "Yie Ar Kung-Fu MD v1.0" --notes-file RELEASE_NOTES.md --draft
+          gh release upload v1.0 releases/YieAr_KungFu_MD_v1.0.zip
+          gh release edit v1.0 --draft=false --latest
